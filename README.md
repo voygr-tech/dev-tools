@@ -1,5 +1,20 @@
 # Voygr
 
+VOYGR checks whether US businesses are open, fills in what your list is missing, and calls businesses for you.
+
+## Start here
+
+**No code.** Open [the app](https://app.voygr.tech/?src=devtools) and drop in your list. It tells you which places are open or closed and adds owners, phones and emails.
+
+**In your AI assistant.** You sign in once in your browser. There is no key to copy.
+
+- [Prospecting](https://github.com/voygr-tech/prospecting) finds US businesses, checks which are still open, and enriches your own lists. It installs as a plugin in Claude Code and Codex. Claude and ChatGPT connect to `https://api.voygr.tech/places/mcp`.
+- [PlaceCall](https://github.com/voygr-tech/placecall) calls US businesses for you: bookings, questions and quotes. It installs as a plugin in Claude Code and Codex, and it is in the ChatGPT plugin directory. Claude connects to `https://api.voygr.tech/mcp`.
+
+**In code.** The REST API is documented at [api.voygr.tech/docs](https://api.voygr.tech/docs/). For Python, use the client below.
+
+## Python client and command line
+
 `voygr` is a command-line tool and Python client for the [Voygr Places API](https://api.voygr.tech/docs/). Give it a business list and it tells you which places still exist and which are still open. Then it fills in what the list is missing: phone, website, opening hours, social profiles and email. It can also research a question of your own about each place. Run it on one place, or on a CSV of up to 10,000 as one job. Keys are self-serve and free to start.
 
 Every output below is from a real run on 21 October 2026. Commands that call the API ran against `api.voygr.tech`. We cut fields from some outputs and left the values as the API returned them.
