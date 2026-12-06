@@ -9,7 +9,7 @@ import click
 from voygr import __version__
 from voygr.client import Client, APIError, DEFAULT_BASE_URL, STANDARD_ATTRIBUTES
 from voygr.config import load_config, save_api_key, delete_config
-from voygr.csv_input import CSVInputError, read_places
+from voygr.csv_input import CSVInputError, check_places, read_places
 from voygr.human import format_human
 
 
@@ -107,8 +107,8 @@ def place_fields(address, country, lat, lng, place_id) -> dict:
     })
 
 
-def _bulk_places(name, country, lat, lng, place_id, input_file, no_wait, idempotency_key) -> list[dict] | None:
-    """The places of a --file run, or None for a single-place run. A mix that fits neither is a usage error."""
+def _is_bulk_run(name, country, lat, lng, place_id, input_file, no_wait, idempotency_key) -> bool:
+    """True for a --file run, False for a single-place run. A mix that fits neither is a usage error."""
     if input_file is None:
         if name is None:
             raise click.UsageError("Give a NAME, or --file PATH for a CSV of places.")
@@ -116,11 +116,18 @@ def _bulk_places(name, country, lat, lng, place_id, input_file, no_wait, idempot
             raise click.UsageError("--no-wait only applies with --file.")
         if idempotency_key is not None:
             raise click.UsageError("--idempotency-key only applies with --file.")
-        return None
+        return False
     if name is not None:
         raise click.UsageError("Give a NAME or --file, not both.")
     if any(option is not None for option in (country, lat, lng, place_id)):
         raise click.UsageError("--country, --lat, --lng and --id describe one place; with --file, put them in the CSV.")
+    return True
+
+
+def _bulk_places(name, country, lat, lng, place_id, input_file, no_wait, idempotency_key) -> list[dict] | None:
+    """The places of a --file run, or None for a single-place run."""
+    if not _is_bulk_run(name, country, lat, lng, place_id, input_file, no_wait, idempotency_key):
+        return None
     try:
         return read_places(input_file)
     except CSVInputError as e:
@@ -284,9 +291,18 @@ def logout(ctx):
 
 @cli.command()
 @_place_options
+@click.option("--dry-run", is_flag=True, default=False,
+              help="With --file, check the CSV and exit. Nothing is sent, and no API key is needed.")
 @click.pass_context
-def validate(ctx, name, address, country, lat, lng, place_id, input_file, no_wait, idempotency_key):
+def validate(ctx, name, address, country, lat, lng, place_id, input_file, no_wait, idempotency_key, dry_run):
     """Check that a place exists and whether it is open. With --file, check a CSV of places as one job."""
+    if dry_run:
+        if input_file is None:
+            raise click.UsageError("--dry-run only applies with --file.")
+        _is_bulk_run(name, country, lat, lng, place_id, input_file, no_wait, idempotency_key)
+        places, problems = check_places(input_file)
+        output({"file": input_file, "valid": not problems, "places": places, "problems": problems}, ctx, "dry_run")
+        ctx.exit(2 if problems else 0)
     places = _bulk_places(name, country, lat, lng, place_id, input_file, no_wait, idempotency_key)
     if places is not None:
         with api_session(ctx) as client:
