@@ -62,15 +62,32 @@ def _place(row: dict) -> tuple[dict, list[str]]:
     return place, reasons
 
 
+def _line_breaks(text: str) -> int:
+    return text.count("\n") + text.count("\r") - text.count("\r\n")
+
+
 def _bad_byte_line(start: int, cells: list[str]) -> int | None:
-    """The line of the record's first byte that is not UTF-8 (read as a lone surrogate), or None."""
-    text = "".join(cells)  # only quoted cells hold line breaks; separators and quotes never do
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError as e:
-        before = text[:e.start]
-        return start + before.count("\n") + before.count("\r") - before.count("\r\n")
+    """The line of the record's first byte that is not UTF-8 (read as a lone surrogate), or None.
+
+    Only quoted cells hold line breaks, so the breaks are counted cell by cell: a CR ending one cell and
+    an LF starting the next are two lines.
+    """
+    line = start
+    for cell in cells:
+        try:
+            cell.encode("utf-8")
+        except UnicodeEncodeError as e:
+            return line + _line_breaks(cell[:e.start])
+        line += _line_breaks(cell)
     return None
+
+
+def _row(fieldnames: list[str], cells: list[str]) -> dict:
+    """The row as csv.DictReader maps it: a repeated column keeps its last cell, a missing cell is empty
+    and extra cells are dropped."""
+    row = dict(zip(fieldnames, cells))
+    row.update(dict.fromkeys(fieldnames[len(cells):], ""))
+    return row
 
 
 def _csv_error(e: csv.Error) -> str:
@@ -125,7 +142,7 @@ def _scan(path, report: Callable[[int, str], None], places: list | None = None, 
             if bad_line:
                 report(bad_line, NOT_UTF8)
                 return examined
-            row = dict(zip(fieldnames, cells))  # a repeated unknown column keeps its last cell, as DictReader did
+            row = _row(fieldnames, cells)
             if not any(value.strip() for value in row.values()):
                 continue
             end = reader.line_num  # row problems sit on the record's last line

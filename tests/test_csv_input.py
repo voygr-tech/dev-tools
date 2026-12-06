@@ -1,4 +1,5 @@
 import csv
+import io
 
 import pytest
 
@@ -409,3 +410,34 @@ def test_bad_byte_reported_on_its_physical_line(write_csv):
 def test_bad_byte_line_with_lone_cr_line_endings(write_csv):
     data = b"name\rA\r" + "Caf\xe9".encode("latin-1") + b"\r"
     assert check_places(write_csv(data=data)) == (1, [{"line": 3, "message": NOT_UTF8}])
+
+
+@pytest.mark.parametrize("header,cells", [
+    (["name", "notes", "notes"], ["", "old"]),
+    (["name", "notes", "notes"], ["", "old", ""]),
+    (["name", "address"], ["A"]),
+    (["name", "address"], ["A", "1", "extra"]),
+    (["name"], ["", ""]),
+    (["a", "a", "a"], ["1"]),
+    (["name", "address"], ["A", "1"]),
+])
+def test_row_mapping_matches_dictreader(header, cells):
+    # Normal runs used csv.DictReader; the scanner must map every row shape the same way.
+    text = io.StringIO()
+    csv.writer(text).writerows([header, cells])
+    expected = next(csv.DictReader(io.StringIO(text.getvalue())))
+    expected = {key: value or "" for key, value in expected.items() if key is not None}
+    assert csv_input._row(header, cells) == expected
+
+
+def test_short_row_under_repeated_headers_is_blank(write_csv):
+    path = write_csv("name,notes,notes\nCafe,,\n,old\n")
+    assert read_places(path) == [{"poi_name": "Cafe"}]
+    assert check_places(path) == (1, [])
+
+
+def test_bad_byte_line_counts_breaks_cell_by_cell(write_csv):
+    # The name ends in CR and the address starts with LF: two line breaks, not one CRLF.
+    data = b'name,address\n"A\r","\n' + "Caf\xe9".encode("latin-1") + b'"\n'
+    assert read_error(write_csv(data=data)) == f"line 4: {NOT_UTF8}"
+    assert check_places(write_csv(data=data)) == (0, [{"line": 4, "message": NOT_UTF8}])
