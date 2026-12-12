@@ -71,10 +71,12 @@ voygr validate "Blue Bottle Coffee" "66 Mint St, San Francisco, CA 94103" --coun
 ```
 
 ```json
-{"success": true, "existence_confidence": 0.9954, "closure_confidence": 0.939, "operational_status": {"status": "closed", "closure_confidence": 0.939, "closure_probability": 0.939, "closure_reason": "permanent"}, "request_id": "req_507ce1033d904137a422c7ef", "validation_timestamp": "2026-10-21T04:20:03.526336Z"}
+{"success": true, "existence_confidence": 0.9977, "closure_confidence": 0.9847020208835602, "existence": {"confidence": 0.9977, "explanation": ["documented"]}, "operational_status": {"status": "closed", "closure_confidence": 0.9847020208835602, "closure_reason": "permanent", "explanation": ["closure_signal"]}, "request_id": "req_5003c9b94912453ba4c84621", "validation_timestamp": "2026-12-12T20:33:34.654652Z", "warnings": []}
 ```
 
-Read `operational_status.status`. It is `open`, `closed`, `unknown` or `not_exists`. This café scores 0.9954 on existence, but the API found it closed, with `closure_reason` `permanent`. A closed place can still score high on existence, so go by the status.
+Read `operational_status.status`. It is `open`, `closed`, `unknown` or `not_exists`. This café scores 0.9977 on existence, but the API found it closed, with `closure_reason` `permanent`. A closed place can still score high on existence, so go by the status.
+
+Both answers carry codes. `existence.explanation` says `documented`: the place is documented at this address, with a score of 0.6 or more. `operational_status.explanation` says `closure_signal`: closure evidence passed verification. The [validation guide](https://api.voygr.tech/docs/guides/validate-business/) lists every code. We may add more, so ignore any you don't recognise.
 
 ### 4. Enrich it
 
@@ -118,15 +120,15 @@ voygr validate --file places.csv
 The job ID goes to stderr straight away:
 
 ```
-Submitted job batch_01M5EBKVAR1AATSRWXDQBY9RZD (3 places).
+Submitted job batch_01M9NZC1JMJH41ZJKMDEXA2AGC (3 places).
 ```
 
 The CLI then polls until the job ends and prints one JSON line per row, in the file's order:
 
 ```jsonl
-{"id": "bb-mint", "success": true, "existence_confidence": 0.9954, "closure_confidence": 0.939, "operational_status": {"status": "closed", "closure_confidence": 0.939, "closure_probability": 0.939, "closure_reason": "permanent"}, "error": null, "error_code": null, "validation_timestamp": "2026-10-21T04:30:51.901547Z"}
-{"id": "tartine", "success": true, "existence_confidence": 0.9979, "closure_confidence": 0.005980588495731354, "operational_status": {"status": "open", "closure_confidence": 0.005980588495731354, "closure_probability": 0.005980588495731354, "closure_reason": null}, "error": null, "error_code": null, "validation_timestamp": "2026-10-21T04:31:00.482057Z"}
-{"id": "philz-24th", "success": true, "existence_confidence": 0.9986, "closure_confidence": 0.939, "operational_status": {"status": "closed", "closure_confidence": 0.939, "closure_probability": 0.939, "closure_reason": "permanent"}, "error": null, "error_code": null, "validation_timestamp": "2026-10-21T04:31:02.537909Z"}
+{"id": "bb-mint", "success": true, "existence_confidence": 0.9977, "closure_confidence": 0.9847020208835602, "existence": {"confidence": 0.9977, "explanation": ["documented"]}, "operational_status": {"status": "closed", "closure_confidence": 0.9847020208835602, "closure_reason": "permanent", "explanation": ["closure_signal"]}, "error": null, "error_code": null, "validation_timestamp": "2026-12-12T20:33:35.869713Z", "warnings": []}
+{"id": "tartine", "success": true, "existence_confidence": 0.9965, "closure_confidence": 0.005924857221543789, "existence": {"confidence": 0.9965, "explanation": ["documented"]}, "operational_status": {"status": "open", "closure_confidence": 0.005924857221543789, "closure_reason": null, "explanation": ["no_closure_signal"]}, "error": null, "error_code": null, "validation_timestamp": "2026-12-12T20:33:35.864732Z", "warnings": []}
+{"id": "philz-24th", "success": true, "existence_confidence": 0.9991, "closure_confidence": 0.9965696632862091, "existence": {"confidence": 0.9991, "explanation": ["documented"]}, "operational_status": {"status": "closed", "closure_confidence": 0.9965696632862091, "closure_reason": "permanent", "explanation": ["closure_signal"]}, "error": null, "error_code": null, "validation_timestamp": "2026-12-12T20:33:50.465777Z", "warnings": []}
 ```
 
 Enrich takes the same file. `--attr`, `--research`, `--summary` and `--max-credits` apply to every row:
@@ -271,15 +273,15 @@ voygr validate --file one.csv --no-wait
 ```
 
 ```json
-{"batch_id": "batch_01M5EBNC3G8TSM96ZP8GCF060D", "type": "validate", "status": "queued", "created_at": "2026-10-21T04:31:41Z", "total_items": 1, "eta_seconds": 1, "eta_completion_at": "2026-10-21T04:31:42Z"}
+{"batch_id": "batch_01M9NZCHQB170HKZR97QKM294C", "type": "validate", "status": "queued", "created_at": "2026-12-12T20:33:51Z", "total_items": 1, "eta_seconds": 1, "eta_completion_at": "2026-12-12T20:33:52Z"}
 ```
 
 ```bash
-voygr jobs results batch_01M5EBNC3G8TSM96ZP8GCF060D
+voygr jobs results batch_01M9NZCHQB170HKZR97QKM294C
 ```
 
 ```jsonl
-{"id": "tartine", "success": true, "existence_confidence": 0.9979, "closure_confidence": 0.005980588495731354, "operational_status": {"status": "open", "closure_confidence": 0.005980588495731354, "closure_probability": 0.005980588495731354, "closure_reason": null}, "error": null, "error_code": null, "validation_timestamp": "2026-10-21T04:31:41.629553Z"}
+{"id": "tartine", "success": true, "existence_confidence": 0.9965, "closure_confidence": 0.005924857221543789, "existence": {"confidence": 0.9965, "explanation": ["documented"]}, "operational_status": {"status": "open", "closure_confidence": 0.005924857221543789, "closure_reason": null, "explanation": ["no_closure_signal"]}, "error": null, "error_code": null, "validation_timestamp": "2026-12-12T20:33:52.462783Z", "warnings": []}
 ```
 
 ```bash
