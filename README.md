@@ -76,7 +76,7 @@ voygr validate "Blue Bottle Coffee" "66 Mint St, San Francisco, CA 94103" --coun
 
 Read `operational_status.status`. It is `open`, `closed`, `unknown` or `not_exists`. This café scores 0.9977 on existence, but the API found it closed, with `closure_reason` `permanent`. A closed place can still score high on existence, so go by the status.
 
-Both answers carry codes. `existence.explanation` says `documented`: the place is documented at this address, with a score of 0.6 or more. `operational_status.explanation` says `closure_signal`: closure evidence passed verification. The [validation guide](https://api.voygr.tech/docs/guides/validate-business/) lists every code. We may add more, so ignore any you don't recognise.
+Both answers carry codes. `existence.explanation` says `documented`: the place is documented at this address, with a score of 0.6 or more. `operational_status.explanation` says `closure_signal`: closure evidence passed verification. The [validation guide](https://api.voygr.tech/docs/guides/validate-business/) lists every code. We may add more, so ignore any you don't recognize.
 
 ### 4. Enrich it
 
@@ -149,7 +149,7 @@ voygr enrich --file places.csv --attr phone --attr website
 - If a submit fails without a clear answer, the job may still exist. The error then gives a key. Run the same command with `--idempotency-key KEY` to replay that job instead of paying for a second one.
 - `--no-wait` prints the submitted job and exits. Fetch the rows later with `voygr jobs results BATCH_ID`.
 - Ctrl-C stops waiting and leaves the job running. The CLI prints the `jobs results` and `jobs cancel` commands for it and exits 130.
-- For a failed or cancelled job, the CLI prints the rows it processed, then exits 1.
+- For a failed or canceled job, the CLI prints the rows it processed, then exits 1.
 
 ## Research fields and cost
 
@@ -366,13 +366,13 @@ Error: --lat and --lng go together
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Success |
-| `1` | API error, network error, or a job that failed or was cancelled |
+| `1` | API error, network error, or a job that failed or was canceled |
 | `2` | Usage error, or a CSV that can't be sent |
 | `130` | Ctrl-C while waiting for a job |
 
 ### Retries
 
-The CLI retries a failed request up to 3 times, with exponential backoff. It honours `Retry-After` up to 60 seconds. `validate`, `enrich`, `signup` and `recover` retry only on 429. Job submits, job reads, result downloads and `jobs cancel` also retry on 500, 502, 503 and 504. Job submits also retry timeouts and connection errors, with the same `Idempotency-Key` and body. No other call retries them.
+The CLI retries a failed request up to 3 times, with exponential backoff. It honors `Retry-After` up to 60 seconds. `validate`, `enrich`, `signup` and `recover` retry only on 429. Job submits, job reads, result downloads and `jobs cancel` also retry on 500, 502, 503 and 504. Job submits also retry timeouts and connection errors, with the same `Idempotency-Key` and body. No other call retries them.
 
 ## Python library
 
@@ -437,6 +437,6 @@ The constructor is `Client(api_key=None, base_url="https://api.voygr.tech", debu
 - [PlaceCall](https://github.com/voygr-tech/placecall), Voygr's API for transactional AI phone calls
 - [API terms of service](https://voygr.tech/terms-api/)
 
-## Licence
+## License
 
 MIT
