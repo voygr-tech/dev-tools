@@ -816,6 +816,86 @@ class TestBulk:
         assert job.create.call_args.kwargs["api_key"] == "pk_live_flag"
 
 
+DRY_RUN_BAD = "name,latitude,longitude\nA,1,1\n,1,1\nC,1,1\nD,1,1\nE,1,1\nF,1,1\nG,abc,1\n"
+DRY_RUN_PROBLEMS = [{"line": 3, "message": "name is empty"}, {"line": 8, "message": "latitude 'abc' is not a number"}]
+
+
+@pytest.fixture
+def bad_file(tmp_path):
+    path = tmp_path / "bad.csv"
+    path.write_text(DRY_RUN_BAD, encoding="utf-8")
+    return str(path)
+
+
+class TestDryRun:
+    def test_clean_file_prints_count_exit_0(self, runner, mock_create, places_file):
+        result = runner.invoke(cli, ["validate", "--file", places_file, "--dry-run"])
+        assert result.exit_code == 0
+        assert json.loads(result.stdout) == {"file": places_file, "valid": True, "places": 2, "problems": []}
+        mock_create.assert_not_called()
+
+    def test_bad_rows_listed_exit_2(self, runner, mock_create, bad_file):
+        result = runner.invoke(cli, ["validate", "--file", bad_file, "--dry-run"])
+        assert result.exit_code == 2
+        assert json.loads(result.stdout) == {"file": bad_file, "valid": False, "places": 7, "problems": DRY_RUN_PROBLEMS}
+        mock_create.assert_not_called()
+
+    def test_no_client_created_and_no_key_needed(self, runner, mock_create, places_file):
+        # clean_environment has removed every key; --no-wait and --idempotency-key are accepted and ignored
+        result = runner.invoke(cli, ["validate", "--file", places_file, "--dry-run", "--no-wait", "--idempotency-key", "k"])
+        assert result.exit_code == 0
+        mock_create.assert_not_called()
+
+    def test_human_clean(self, runner, mock_create, places_file):
+        result = runner.invoke(cli, ["--human", "validate", "--file", places_file, "--dry-run"])
+        assert result.exit_code == 0
+        assert result.stdout == f"{places_file} is ready: the job would submit 2 places. Nothing was sent.\n"
+
+    def test_human_problems(self, runner, mock_create, bad_file):
+        result = runner.invoke(cli, ["--human", "validate", "--file", bad_file, "--dry-run"])
+        assert result.exit_code == 2
+        assert result.stdout == (f"{bad_file} has 2 problems in 7 places. Nothing was sent.\n"
+                                 "  line 3: name is empty\n  line 8: latitude 'abc' is not a number\n")
+
+    def test_dry_run_without_file_is_usage_error(self, runner, mock_create):
+        result = runner.invoke(cli, ["validate", "Cafe Roma", "--dry-run"])
+        assert result.exit_code == 2
+        assert "--dry-run only applies with --file." in result.output
+        mock_create.assert_not_called()
+
+    def test_dry_run_keeps_the_file_option_rules(self, runner, mock_create, places_file):
+        result = runner.invoke(cli, ["validate", "--file", places_file, "--dry-run", "--country", "US"])
+        assert result.exit_code == 2
+        assert "--country" in result.output
+
+    def test_header_problem_reported(self, runner, mock_create, tmp_path):
+        path = tmp_path / "no_name.csv"
+        path.write_text("address\n1 Main St\n", encoding="utf-8")
+        result = runner.invoke(cli, ["validate", "--file", str(path), "--dry-run"])
+        assert result.exit_code == 2
+        assert json.loads(result.stdout) == {"file": str(path), "valid": False, "places": 0,
+                                             "problems": [{"line": 1, "message": "the header needs a name column"}]}
+
+    def test_dry_run_missing_file_exit_2(self, runner, mock_create, tmp_path):
+        result = runner.invoke(cli, ["validate", "--file", str(tmp_path / "nope.csv"), "--dry-run"])
+        assert result.exit_code == 2
+        mock_create.assert_not_called()
+
+    def test_enrich_has_no_dry_run(self, runner, mock_create, places_file):
+        result = runner.invoke(cli, ["enrich", "--file", places_file, "--dry-run"])
+        assert result.exit_code == 2
+        assert "No such option" in result.output
+        mock_create.assert_not_called()
+
+    @pytest.mark.parametrize("command,submit", [("validate", "submit_validate_job"), ("enrich", "submit_enrich_job")])
+    def test_normal_file_run_still_stops_at_first_problem(self, runner, job, bad_file, command, submit):
+        result = runner.invoke(cli, [command, "--file", bad_file])
+        assert result.exit_code == 2
+        assert "line 3: name is empty" in result.output
+        assert "line 8" not in result.output
+        getattr(job, submit).assert_not_called()
+
+
 class TestJobsCommands:
     def test_jobs_status_cancel_results(self, runner, mock_client):
         mock_client.get_job.return_value = COMPLETED

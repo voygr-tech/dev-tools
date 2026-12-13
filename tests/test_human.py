@@ -346,3 +346,30 @@ def test_unknown_command_falls_back_to_json():
     assert json.loads(out) == data
     assert "Café Zürich" in out
     assert "\n" in out
+
+
+def test_dry_run_ready():
+    data = {"file": "p.csv", "valid": True, "places": 3, "problems": []}
+    assert format_human("dry_run", data, color=False) == "p.csv is ready: the job would submit 3 places. Nothing was sent."
+
+
+def test_dry_run_problems():
+    data = {"file": "p.csv", "valid": False, "places": 12, "problems": [
+        {"line": 3, "message": "name is empty"}, {"line": 8, "message": "latitude 'abc' is not a number"}]}
+    assert format_human("dry_run", data, color=False) == (
+        "p.csv has 2 problems in 12 places. Nothing was sent.\n"
+        "  line 3: name is empty\n"
+        "  line 8: latitude 'abc' is not a number"
+    )
+
+
+def test_dry_run_singular_and_no_places():
+    ready = {"file": "p.csv", "valid": True, "places": 1, "problems": []}
+    assert format_human("dry_run", ready, color=False) == "p.csv is ready: the job would submit 1 place. Nothing was sent."
+    one = {"file": "p.csv", "valid": False, "places": 1, "problems": [{"line": 2, "message": "name is empty"}]}
+    assert format_human("dry_run", one, color=False) == (
+        "p.csv has 1 problem in 1 place. Nothing was sent.\n  line 2: name is empty")
+    header = {"file": "p.csv", "valid": False, "places": 0,
+              "problems": [{"line": 1, "message": "the header needs a name column"}]}
+    assert format_human("dry_run", header, color=False) == (
+        "p.csv has 1 problem. Nothing was sent.\n  line 1: the header needs a name column")

@@ -286,3 +286,9 @@ class TestErrorJsonFormat:
         assert result.exit_code == 2
         assert "line 3:" in result.output
         assert len(api.requests) == before
+
+    def test_validate_dry_run_sends_nothing(self, runner, api, places_file):
+        result = runner.invoke(cli, ["validate", "--file", places_file, "--dry-run"])
+        assert result.exit_code == 0
+        assert json.loads(result.stdout) == {"file": places_file, "valid": True, "places": 3, "problems": []}
+        assert api.requests == []

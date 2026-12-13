@@ -133,6 +133,16 @@ def _job_cancel(data: dict, color: bool) -> str:
     return _job_status(data, color) + "\nRows already processed stay billed and downloadable."
 
 
+def _dry_run(data: dict, color: bool) -> str:
+    file, places, problems = data["file"], data["places"], data["problems"]
+    if not problems:
+        return f"{file} is ready: the job would submit {places} {'place' if places == 1 else 'places'}. Nothing was sent."
+    head = f"{file} has {len(problems)} {'problem' if len(problems) == 1 else 'problems'}"
+    if places:
+        head += f" in {places} {'place' if places == 1 else 'places'}"
+    return "\n".join([f"{head}. Nothing was sent.", *(f"  line {p['line']}: {p['message']}" for p in problems)])
+
+
 _FORMATTERS = {
     "signup": _signup,
     "recover": _recover,
@@ -144,4 +154,5 @@ _FORMATTERS = {
     "pricing": _pricing,
     "status": _job_status,
     "cancel": _job_cancel,
+    "dry_run": _dry_run,
 }

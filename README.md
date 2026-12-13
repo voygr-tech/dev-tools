@@ -143,6 +143,7 @@ voygr enrich --file places.csv --attr phone --attr website
 
 - A job takes 1 to 10,000 places.
 - The CLI checks the file before it sends anything. An empty name, a latitude without a longitude, a coordinate that isn't a number, or more than 10,000 rows stops the command with exit code 2 and the line number, and you pay nothing.
+- `voygr validate --file places.csv --dry-run` checks the file and sends nothing, so it needs no API key. It lists each problem with its line number, or says how many places the job would submit. A quote that is never closed or a byte that isn't UTF-8 stops the check at that line. It exits 0 for a clean file and 2 otherwise.
 - A retried submit sends the same `Idempotency-Key`, so a retry replays the same job.
 - If a submit fails without a clear answer, the job may still exist. The error then gives a key. Run the same command with `--idempotency-key KEY` to replay that job instead of paying for a second one.
 - `--no-wait` prints the submitted job and exits. Fetch the rows later with `voygr jobs results BATCH_ID`.
@@ -203,6 +204,7 @@ The CLI waits up to 3,700 seconds for an enrich request with a research field, a
 | `voygr validate NAME [ADDRESS]` | Check that a place exists and whether it is open. |
 | `voygr enrich NAME [ADDRESS]` | Look up attributes and research fields for a place. |
 | `voygr validate --file CSV`, `voygr enrich --file CSV` | Run a CSV of places as one job. Add `--no-wait` to return straight away. |
+| `voygr validate --file CSV --dry-run` | Check a CSV and list each problem. Sends nothing and needs no key. |
 | `voygr jobs status BATCH_ID` | Show a job's status and progress. |
 | `voygr jobs results BATCH_ID` | Wait for a job, then print its rows as JSON Lines. |
 | `voygr jobs cancel BATCH_ID` | Stop a job. Rows already processed stay billed and downloadable. |
