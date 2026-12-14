@@ -17,7 +17,7 @@ VOYGR checks whether US businesses are open, fills in what your list is missing,
 
 `voygr` is a command-line tool and Python client for the [Voygr Places API](https://api.voygr.tech/docs/). Give it a business list and it tells you which places still exist and which are still open. Then it fills in what the list is missing: phone, website, opening hours, social profiles and email. It can also research a question of your own about each place. Run it on one place, or on a CSV of up to 10,000 as one job. Keys are self-serve and free to start.
 
-Every output below is from a real run on 21 October 2026. Commands that call the API ran against `api.voygr.tech`. We cut fields from some outputs and left the values as the API returned them.
+Every output below is from a real run. The validation examples ran on 12 December 2026, except `voygr --human validate`. The rest ran on 21 October 2026. Commands that call the API ran against `api.voygr.tech`. We cut fields from some outputs and left the values as the API returned them.
 
 ## Install
 
@@ -71,10 +71,12 @@ voygr validate "Blue Bottle Coffee" "66 Mint St, San Francisco, CA 94103" --coun
 ```
 
 ```json
-{"success": true, "existence_confidence": 0.9954, "closure_confidence": 0.939, "operational_status": {"status": "closed", "closure_confidence": 0.939, "closure_probability": 0.939, "closure_reason": "permanent"}, "request_id": "req_507ce1033d904137a422c7ef", "validation_timestamp": "2026-10-21T04:20:03.526336Z"}
+{"success": true, "existence_confidence": 0.9977, "closure_confidence": 0.9847020208835602, "existence": {"confidence": 0.9977, "explanation": ["documented"]}, "operational_status": {"status": "closed", "closure_confidence": 0.9847020208835602, "closure_reason": "permanent", "explanation": ["closure_signal"]}, "request_id": "req_5003c9b94912453ba4c84621", "validation_timestamp": "2026-12-12T20:33:34.654652Z", "warnings": []}
 ```
 
-Read `operational_status.status`. It is `open`, `closed`, `unknown` or `not_exists`. This café scores 0.9954 on existence, but the API found it closed, with `closure_reason` `permanent`. A closed place can still score high on existence, so go by the status.
+Read `operational_status.status`. It is `open`, `closed`, `unknown` or `not_exists`. This café scores 0.9977 on existence, but the API found it closed, with `closure_reason` `permanent`. A closed place can still score high on existence, so go by the status.
+
+Both answers carry codes. `existence.explanation` says `documented`: the place is documented at this address, with a score of 0.6 or more. `operational_status.explanation` says `closure_signal`: closure evidence passed verification. The [validation guide](https://api.voygr.tech/docs/guides/validate-business/) lists every code. We may add more, so ignore any you don't recognize.
 
 ### 4. Enrich it
 
@@ -118,15 +120,15 @@ voygr validate --file places.csv
 The job ID goes to stderr straight away:
 
 ```
-Submitted job batch_01M5EBKVAR1AATSRWXDQBY9RZD (3 places).
+Submitted job batch_01M9NZC1JMJH41ZJKMDEXA2AGC (3 places).
 ```
 
 The CLI then polls until the job ends and prints one JSON line per row, in the file's order:
 
 ```jsonl
-{"id": "bb-mint", "success": true, "existence_confidence": 0.9954, "closure_confidence": 0.939, "operational_status": {"status": "closed", "closure_confidence": 0.939, "closure_probability": 0.939, "closure_reason": "permanent"}, "error": null, "error_code": null, "validation_timestamp": "2026-10-21T04:30:51.901547Z"}
-{"id": "tartine", "success": true, "existence_confidence": 0.9979, "closure_confidence": 0.005980588495731354, "operational_status": {"status": "open", "closure_confidence": 0.005980588495731354, "closure_probability": 0.005980588495731354, "closure_reason": null}, "error": null, "error_code": null, "validation_timestamp": "2026-10-21T04:31:00.482057Z"}
-{"id": "philz-24th", "success": true, "existence_confidence": 0.9986, "closure_confidence": 0.939, "operational_status": {"status": "closed", "closure_confidence": 0.939, "closure_probability": 0.939, "closure_reason": "permanent"}, "error": null, "error_code": null, "validation_timestamp": "2026-10-21T04:31:02.537909Z"}
+{"id": "bb-mint", "success": true, "existence_confidence": 0.9977, "closure_confidence": 0.9847020208835602, "existence": {"confidence": 0.9977, "explanation": ["documented"]}, "operational_status": {"status": "closed", "closure_confidence": 0.9847020208835602, "closure_reason": "permanent", "explanation": ["closure_signal"]}, "error": null, "error_code": null, "validation_timestamp": "2026-12-12T20:33:35.869713Z", "warnings": []}
+{"id": "tartine", "success": true, "existence_confidence": 0.9965, "closure_confidence": 0.005924857221543789, "existence": {"confidence": 0.9965, "explanation": ["documented"]}, "operational_status": {"status": "open", "closure_confidence": 0.005924857221543789, "closure_reason": null, "explanation": ["no_closure_signal"]}, "error": null, "error_code": null, "validation_timestamp": "2026-12-12T20:33:35.864732Z", "warnings": []}
+{"id": "philz-24th", "success": true, "existence_confidence": 0.9991, "closure_confidence": 0.9965696632862091, "existence": {"confidence": 0.9991, "explanation": ["documented"]}, "operational_status": {"status": "closed", "closure_confidence": 0.9965696632862091, "closure_reason": "permanent", "explanation": ["closure_signal"]}, "error": null, "error_code": null, "validation_timestamp": "2026-12-12T20:33:50.465777Z", "warnings": []}
 ```
 
 Enrich takes the same file. `--attr`, `--research`, `--summary` and `--max-credits` apply to every row:
@@ -148,7 +150,7 @@ voygr enrich --file places.csv --attr phone --attr website
 - If a submit fails without a clear answer, the job may still exist. The error then gives a key. Run the same command with `--idempotency-key KEY` to replay that job instead of paying for a second one.
 - `--no-wait` prints the submitted job and exits. Fetch the rows later with `voygr jobs results BATCH_ID`.
 - Ctrl-C stops waiting and leaves the job running. The CLI prints the `jobs results` and `jobs cancel` commands for it and exits 130.
-- For a failed or cancelled job, the CLI prints the rows it processed, then exits 1.
+- For a failed or canceled job, the CLI prints the rows it processed, then exits 1.
 
 ## Research fields and cost
 
@@ -273,15 +275,15 @@ voygr validate --file one.csv --no-wait
 ```
 
 ```json
-{"batch_id": "batch_01M5EBNC3G8TSM96ZP8GCF060D", "type": "validate", "status": "queued", "created_at": "2026-10-21T04:31:41Z", "total_items": 1, "eta_seconds": 1, "eta_completion_at": "2026-10-21T04:31:42Z"}
+{"batch_id": "batch_01M9NZCHQB170HKZR97QKM294C", "type": "validate", "status": "queued", "created_at": "2026-12-12T20:33:51Z", "total_items": 1, "eta_seconds": 1, "eta_completion_at": "2026-12-12T20:33:52Z"}
 ```
 
 ```bash
-voygr jobs results batch_01M5EBNC3G8TSM96ZP8GCF060D
+voygr jobs results batch_01M9NZCHQB170HKZR97QKM294C
 ```
 
 ```jsonl
-{"id": "tartine", "success": true, "existence_confidence": 0.9979, "closure_confidence": 0.005980588495731354, "operational_status": {"status": "open", "closure_confidence": 0.005980588495731354, "closure_probability": 0.005980588495731354, "closure_reason": null}, "error": null, "error_code": null, "validation_timestamp": "2026-10-21T04:31:41.629553Z"}
+{"id": "tartine", "success": true, "existence_confidence": 0.9965, "closure_confidence": 0.005924857221543789, "existence": {"confidence": 0.9965, "explanation": ["documented"]}, "operational_status": {"status": "open", "closure_confidence": 0.005924857221543789, "closure_reason": null, "explanation": ["no_closure_signal"]}, "error": null, "error_code": null, "validation_timestamp": "2026-12-12T20:33:52.462783Z", "warnings": []}
 ```
 
 ```bash
@@ -366,13 +368,13 @@ Error: --lat and --lng go together
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Success |
-| `1` | API error, network error, or a job that failed or was cancelled |
+| `1` | API error, network error, or a job that failed or was canceled |
 | `2` | Usage error, or a CSV that can't be sent |
 | `130` | Ctrl-C while waiting for a job |
 
 ### Retries
 
-The CLI retries a failed request up to 3 times, with exponential backoff. It honours `Retry-After` up to 60 seconds. `validate`, `enrich`, `signup` and `recover` retry only on 429. Job submits, job reads, result downloads and `jobs cancel` also retry on 500, 502, 503 and 504. Job submits also retry timeouts and connection errors, with the same `Idempotency-Key` and body. No other call retries them.
+The CLI retries a failed request up to 3 times, with exponential backoff. It honors `Retry-After` up to 60 seconds. `validate`, `enrich`, `signup` and `recover` retry only on 429. Job submits, job reads, result downloads and `jobs cancel` also retry on 500, 502, 503 and 504. Job submits also retry timeouts and connection errors, with the same `Idempotency-Key` and body. No other call retries them.
 
 ## Python library
 
@@ -437,6 +439,6 @@ The constructor is `Client(api_key=None, base_url="https://api.voygr.tech", debu
 - [PlaceCall](https://github.com/voygr-tech/placecall), Voygr's API for transactional AI phone calls
 - [API terms of service](https://voygr.tech/terms-api/)
 
-## Licence
+## License
 
 MIT
