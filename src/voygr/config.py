@@ -13,9 +13,10 @@ def load_config(config_dir: Path | None = None) -> dict:
     if not config_file.exists():
         return {}
     try:
-        return json.loads(config_file.read_text())
-    except (json.JSONDecodeError, OSError):
+        config = json.loads(config_file.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
         return {}
+    return config if isinstance(config, dict) else {}
 
 
 def save_api_key(api_key: str, config_dir: Path | None = None) -> None:
