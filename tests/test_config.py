@@ -41,6 +41,35 @@ class TestLoadConfig:
         config = load_config(config_dir=config_dir)
         assert config == {}
 
+    @pytest.mark.parametrize("text", ["[]", "null", "42", '"text"'])
+    def test_returns_empty_dict_when_json_is_not_an_object(self, config_dir, text):
+        config_dir.mkdir(parents=True, exist_ok=True)
+        (config_dir / "config.json").write_text(text)
+        assert load_config(config_dir=config_dir) == {}
+
+    def test_returns_empty_dict_when_invalid_utf8(self, config_dir):
+        config_dir.mkdir(parents=True, exist_ok=True)
+        (config_dir / "config.json").write_bytes(b"\xff\xfe")
+        assert load_config(config_dir=config_dir) == {}
+
+
+class TestNonObjectConfigRecovery:
+    def test_save_api_key_overwrites_non_object_config(self, config_dir):
+        config_dir.mkdir(parents=True, exist_ok=True)
+        (config_dir / "config.json").write_text("[]")
+        save_api_key("pk_live_new", config_dir=config_dir)
+        data = json.loads((config_dir / "config.json").read_text())
+        assert data == {"api_key": "pk_live_new"}
+
+    def test_resolve_api_key_ignores_non_object_config(self, config_dir, monkeypatch):
+        from voygr.cli import resolve_api_key
+
+        config_dir.mkdir(parents=True, exist_ok=True)
+        (config_dir / "config.json").write_text("[]")
+        monkeypatch.delenv("VOYGR_API_KEY", raising=False)
+        monkeypatch.setattr("voygr.config.get_config_path", lambda: config_dir)
+        assert resolve_api_key(None) is None
+
 
 class TestDeleteConfig:
     def test_removes_config_file(self, config_dir):
