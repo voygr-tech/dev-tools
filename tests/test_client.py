@@ -1238,6 +1238,86 @@ class TestWaitForJob:
             make_client(handler).wait_for_job("b-1")
         assert exc_info.value.status_code == 404
 
+    @staticmethod
+    def fake_clock(mock_sleep, monkeypatch):
+        now = [0.0]
+        monkeypatch.setattr(time, "monotonic", lambda: now[0])
+        mock_sleep.side_effect = lambda seconds: now.__setitem__(0, now[0] + seconds)
+        return now
+
+    def test_wait_poll_request_cut_by_the_deadline_that_times_out_raises_timeout_error(self, mock_sleep, monkeypatch):
+        now = self.fake_clock(mock_sleep, monkeypatch)
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            if len(calls) == 1:
+                return json_response(job_status("running"))
+            now[0] += read_timeout(request)
+            raise httpx.ReadTimeout("slow", request=request)
+
+        with pytest.raises(TimeoutError, match="Job b-1 did not finish within 10 seconds"):
+            make_client(handler).wait_for_job("b-1", timeout=10)
+        assert len(calls) == 2
+        assert read_timeout(calls[1]) == 5.0
+        assert now[0] == 10.0
+
+    def test_wait_deadline_that_passes_before_the_first_poll_is_sent_makes_no_request(self, mock_sleep, monkeypatch):
+        ticks = iter([0.0, 5.0])  # the deadline is set at 0, the request is about to go out at 5
+        monkeypatch.setattr(time, "monotonic", lambda: next(ticks))
+        handler = scripted((200, job_status("completed")))
+        with pytest.raises(TimeoutError, match="Job b-1 did not finish within 1 seconds"):
+            make_client(handler).wait_for_job("b-1", timeout=1)
+        assert len(handler.calls) == 0
+
+    def test_wait_poll_request_timeout_not_cut_by_the_deadline_is_still_an_api_error(self, mock_sleep, monkeypatch):
+        self.fake_clock(mock_sleep, monkeypatch)
+        handler = scripted(httpx.ReadTimeout("slow"))
+        with pytest.raises(APIError, match="Request timed out"):
+            make_client(handler).wait_for_job("b-1", timeout=200)
+
+    def test_wait_retry_pause_is_cut_to_the_deadline_and_raises_timeout_error(self, mock_sleep, monkeypatch):
+        now = self.fake_clock(mock_sleep, monkeypatch)
+        handler = scripted((429, {"error": "slow down"}, {"Retry-After": "4"}))
+        with pytest.raises(TimeoutError, match="Job b-1 did not finish within 2 seconds"):
+            make_client(handler, retries=3).wait_for_job("b-1", timeout=2)
+        assert len(handler.calls) == 1
+        assert mock_sleep.call_args_list == [call(2.0)]
+        assert now[0] == 2.0
+
+    def test_wait_retry_backoff_is_cut_to_the_deadline(self, mock_sleep, monkeypatch):
+        now = self.fake_clock(mock_sleep, monkeypatch)
+        handler = scripted((503, {"error": "busy"}))
+        with pytest.raises(TimeoutError):
+            make_client(handler, retries=3).wait_for_job("b-1", timeout=0.5)
+        assert len(handler.calls) == 1
+        assert mock_sleep.call_args_list == [call(0.5)]
+        assert now[0] == 0.5
+
+    def test_wait_retry_that_fits_before_the_deadline_keeps_its_pause(self, mock_sleep, monkeypatch):
+        self.fake_clock(mock_sleep, monkeypatch)
+        handler = scripted((503, {"error": "busy"}, {"Retry-After": "1"}), (200, job_status("completed")))
+        assert make_client(handler, retries=3).wait_for_job("b-1", timeout=30)["status"] == "completed"
+        assert mock_sleep.call_args_list == [call(1.0)]
+        assert [read_timeout(r) for r in handler.calls] == [30.0, 29.0]
+
+    def test_wait_retries_used_up_with_time_left_is_an_api_error(self, mock_sleep, monkeypatch):
+        self.fake_clock(mock_sleep, monkeypatch)
+        handler = scripted((503, {"error": "busy"}, {"Retry-After": "1"}))
+        with pytest.raises(APIError) as exc_info:
+            make_client(handler, retries=2).wait_for_job("b-1", timeout=100)
+        assert exc_info.value.status_code == 503
+        assert len(handler.calls) == 3
+
+    @pytest.mark.parametrize("status", [401, 404])
+    def test_wait_with_timeout_propagates_api_errors(self, mock_sleep, monkeypatch, status):
+        self.fake_clock(mock_sleep, monkeypatch)
+        handler = scripted((status, {"error": "no"}))
+        with pytest.raises(APIError) as exc_info:
+            make_client(handler, retries=3).wait_for_job("b-1", timeout=10)
+        assert exc_info.value.status_code == status
+        assert len(handler.calls) == 1
+
 
 class TestJobResults:
     ROWS_1 = [{"id": "1", "status": "open"}, {"id": "2", "status": "closed"}]
