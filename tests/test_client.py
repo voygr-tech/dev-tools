@@ -1262,6 +1262,14 @@ class TestWaitForJob:
         assert read_timeout(calls[1]) == 5.0
         assert now[0] == 10.0
 
+    def test_wait_deadline_that_passes_before_the_first_poll_is_sent_makes_no_request(self, mock_sleep, monkeypatch):
+        ticks = iter([0.0, 5.0])  # the deadline is set at 0, the request is about to go out at 5
+        monkeypatch.setattr(time, "monotonic", lambda: next(ticks))
+        handler = scripted((200, job_status("completed")))
+        with pytest.raises(TimeoutError, match="Job b-1 did not finish within 1 seconds"):
+            make_client(handler).wait_for_job("b-1", timeout=1)
+        assert len(handler.calls) == 0
+
     def test_wait_poll_request_timeout_not_cut_by_the_deadline_is_still_an_api_error(self, mock_sleep, monkeypatch):
         self.fake_clock(mock_sleep, monkeypatch)
         handler = scripted(httpx.ReadTimeout("slow"))

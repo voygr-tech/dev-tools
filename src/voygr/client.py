@@ -170,30 +170,31 @@ class Client:
     def _send(
         self, method: str, url: str, *, headers: dict, retry_on: frozenset[int], timeout: float,
         presigned: bool = False, retry_transport_errors: bool = False, deadline: float | None = None,
-        **httpx_kwargs
+        late_start: bool = False, **httpx_kwargs
     ) -> httpx.Response:
         """One HTTP call with the per-call retry policy. Returns the response or raises APIError.
 
         With `presigned`, a 403 raises _ExpiredLink before the body is read: storage answers it with XML.
         With `retry_transport_errors`, a timeout or connection error is retried too, for calls that are safe to replay.
-        With `deadline` (a time.monotonic() value), each attempt and retry pause is cut to the time left and no retry
-        starts after it; running out raises _DeadlinePassed. A first attempt made with no time left keeps `timeout`.
+        With `deadline` (a time.monotonic() value), each attempt and retry pause is cut to the time left and no attempt
+        starts after it; running out raises _DeadlinePassed. With `late_start`, the first attempt is made even with no
+        time left, and then keeps `timeout`.
         """
         shown = url.partition("?")[0]  # a presigned query is a credential; keep it out of debug output
         transport_error = _RetryableError if retry_transport_errors else APIError
-        first_attempt = True
+        skip_deadline = late_start
 
         def do_request() -> httpx.Response:
-            nonlocal first_attempt
+            nonlocal skip_deadline
             start = time.monotonic()
             attempt_timeout = timeout
             if deadline is not None:
                 left = deadline - start
-                if left <= 0 and not first_attempt:
+                if left <= 0 and not skip_deadline:
                     raise _DeadlinePassed()
                 if left > 0:
                     attempt_timeout = min(timeout, left)
-            first_attempt = False
+            skip_deadline = False
             try:
                 response = self._http.request(method, url, headers=headers, timeout=attempt_timeout, **httpx_kwargs)
             except httpx.TimeoutException:
@@ -242,14 +243,14 @@ class Client:
 
     def _request(
         self, method: str, path: str, *, auth: bool = True, retry_on: frozenset[int], timeout: float,
-        retry_transport_errors: bool = False, deadline: float | None = None, **httpx_kwargs
+        retry_transport_errors: bool = False, deadline: float | None = None, late_start: bool = False, **httpx_kwargs
     ) -> dict:
         headers = dict(httpx_kwargs.pop("headers", {}))
         if auth:
             headers["X-API-Key"] = self._require_auth()
         response = self._send(
             method, f"{self.base_url}{path}", headers=headers, retry_on=retry_on, timeout=timeout,
-            retry_transport_errors=retry_transport_errors, deadline=deadline, **httpx_kwargs
+            retry_transport_errors=retry_transport_errors, deadline=deadline, late_start=late_start, **httpx_kwargs
         )
         try:
             return response.json()
@@ -347,7 +348,7 @@ class Client:
                 # Each poll is cut to the time left; timeout=0 still polls once, with the full request timeout.
                 status = self._request(
                     "GET", f"/v1/jobs/{quote(batch_id, safe='')}", retry_on=_RETRYABLE, timeout=_DEFAULT_TIMEOUT,
-                    deadline=deadline,
+                    deadline=deadline, late_start=timeout is not None and timeout <= 0,
                 )
             except _DeadlinePassed:
                 raise TimeoutError(f"Job {batch_id} did not finish within {timeout:g} seconds") from None
